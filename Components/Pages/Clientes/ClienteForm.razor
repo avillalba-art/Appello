@@ -1,0 +1,170 @@
+@page "/clientes/nuevo"
+@page "/clientes/editar/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Administrador")]
+@inject IClienteService ClienteService
+@inject NavigationManager Nav
+
+<PageTitle>@(EsEdicion ? "Editar cliente" : "Registrar cliente") | Appello</PageTitle>
+
+<div class="container page page-narrow">
+    <h1 class="page-title">@(EsEdicion ? "Editar cliente" : "Registrar cliente")</h1>
+
+    @if (cargando)
+    {
+        <p class="text-muted">Cargando…</p>
+    }
+    else if (noEncontrado)
+    {
+        <div class="empty">
+            <p class="mb-2">No encontramos a este cliente. Puede que ya se haya eliminado.</p>
+            <a href="/clientes">Volver a la lista de clientes</a>
+        </div>
+    }
+    else
+    {
+        <EditForm Model="cliente" OnValidSubmit="GuardarAsync">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="alert alert-danger" role="alert">@error</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label" for="nombre">Nombre completo</label>
+                <InputText id="nombre" class="form-control" @bind-Value="cliente.NombreCompleto" />
+                <ValidationMessage For="() => cliente.NombreCompleto" class="text-danger small" />
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label" for="telefono">Teléfono (10 dígitos)</label>
+                    <InputText id="telefono" class="form-control" inputmode="numeric" maxlength="10" @bind-Value="cliente.Telefono" />
+                    <ValidationMessage For="() => cliente.Telefono" class="text-danger small" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label" for="correo">Correo electrónico</label>
+                    <InputText id="correo" type="email" class="form-control" @bind-Value="cliente.CorreoElectronico" />
+                    <ValidationMessage For="() => cliente.CorreoElectronico" class="text-danger small" />
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label" for="tipo">Tipo de cliente</label>
+                    <InputSelect id="tipo" class="form-select" @bind-Value="cliente.TipoClienteId">
+                        <option value="0">Selecciona un tipo</option>
+                        @foreach (var t in tipos)
+                        {
+                            <option value="@t.Id">@t.Nombre</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => cliente.TipoClienteId" class="text-danger small" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label" for="vendedor">Atiende (opcional)</label>
+                    <InputSelect id="vendedor" class="form-select" @bind-Value="cliente.UsuarioId">
+                        <option value="">Sin asignar</option>
+                        @foreach (var v in vendedores)
+                        {
+                            <option value="@v.Id">@v.NombreCompleto</option>
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+
+            <fieldset class="mb-4">
+                <legend class="form-label fs-6">Intereses de compra</legend>
+                @foreach (var i in intereses)
+                {
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="interes-@i.Id"
+                               checked="@seleccionados.Contains(i.Id)"
+                               @onchange="e => AlternarInteres(i.Id, (bool)e.Value!)" />
+                        <label class="form-check-label" for="interes-@i.Id">@i.Nombre</label>
+                    </div>
+                }
+            </fieldset>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-appello" type="submit" disabled="@guardando">
+                    @(EsEdicion ? "Guardar cambios" : "Registrar cliente")
+                </button>
+                <a class="btn btn-outline-secondary" href="/clientes">Cancelar</a>
+            </div>
+        </EditForm>
+    }
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    // Permite llegar desde el formulario de la página de inicio con el correo ya escrito
+    [SupplyParameterFromQuery(Name = "correo")] public string? CorreoInicial { get; set; }
+
+    private Cliente cliente = new();
+    private List<TipoCliente> tipos = new();
+    private List<Interes> intereses = new();
+    private List<Usuario> vendedores = new();
+    private HashSet<int> seleccionados = new();
+
+    private bool cargando = true;
+    private bool guardando;
+    private bool noEncontrado;
+    private string? error;
+
+    private bool EsEdicion => Id.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tipos = await ClienteService.ObtenerTiposAsync();
+        intereses = await ClienteService.ObtenerInteresesAsync();
+        vendedores = await ClienteService.ObtenerVendedoresAsync();
+
+        if (EsEdicion)
+        {
+            var existente = await ClienteService.ObtenerPorIdAsync(Id!.Value);
+            if (existente is null)
+            {
+                noEncontrado = true;
+            }
+            else
+            {
+                cliente = existente;
+                seleccionados = existente.ClienteIntereses.Select(ci => ci.InteresId).ToHashSet();
+            }
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(CorreoInicial))
+                cliente.CorreoElectronico = CorreoInicial.Trim();
+
+            // Un cliente nuevo empieza como "Potencial"
+            cliente.TipoClienteId = tipos.FirstOrDefault(t => t.Nombre == "Potencial")?.Id ?? 0;
+        }
+
+        cargando = false;
+    }
+
+    private void AlternarInteres(int interesId, bool marcado)
+    {
+        if (marcado) seleccionados.Add(interesId);
+        else seleccionados.Remove(interesId);
+    }
+
+    private async Task GuardarAsync()
+    {
+        guardando = true;
+        error = null;
+
+        var resultado = EsEdicion
+            ? await ClienteService.ActualizarAsync(cliente, seleccionados)
+            : await ClienteService.CrearAsync(cliente, seleccionados);
+
+        guardando = false;
+
+        if (resultado.Exito) Nav.NavigateTo("/clientes");
+        else error = resultado.Error;
+    }
+}

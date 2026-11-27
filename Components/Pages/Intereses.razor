@@ -1,0 +1,108 @@
+@page "/intereses"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Administrador")]
+@inject IInteresService InteresService
+
+<PageTitle>Intereses de compra | Appello</PageTitle>
+
+<div class="container page page-narrow">
+    <h1 class="page-title">Intereses de compra</h1>
+    <p class="text-muted">Categorías que puedes asignar a cada cliente para segmentarlos.</p>
+
+    @if (!string.IsNullOrEmpty(mensaje))
+    {
+        <div class="alert @(mensajeEsError ? "alert-danger" : "alert-success")" role="alert">@mensaje</div>
+    }
+
+    <EditForm Model="formulario" OnValidSubmit="GuardarAsync" class="row g-2 align-items-start mb-4">
+        <DataAnnotationsValidator />
+        <div class="col">
+            <label class="visually-hidden" for="nombre-interes">Nombre del interés</label>
+            <InputText id="nombre-interes" class="form-control" placeholder="Nombre del interés" @bind-Value="formulario.Nombre" />
+            <ValidationMessage For="() => formulario.Nombre" class="text-danger small" />
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-appello" type="submit">@(formulario.Id == 0 ? "Agregar interés" : "Guardar cambios")</button>
+            @if (formulario.Id != 0)
+            {
+                <button class="btn btn-outline-secondary" type="button" @onclick="Cancelar">Cancelar</button>
+            }
+        </div>
+    </EditForm>
+
+    @if (interesAEliminar is not null)
+    {
+        <div class="confirm-box" role="alertdialog">
+            <p class="mb-2">¿Eliminar el interés <strong>@interesAEliminar.Nombre</strong>?</p>
+            <button class="btn btn-danger btn-sm me-2" @onclick="ConfirmarEliminarAsync">Eliminar interés</button>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="() => interesAEliminar = null">Cancelar</button>
+        </div>
+    }
+
+    <table class="table align-middle">
+        <thead>
+            <tr><th>Interés</th><th>Clientes</th><th class="text-end">Acciones</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var i in lista)
+            {
+                <tr>
+                    <td>@i.Nombre</td>
+                    <td>@i.ClienteIntereses.Count</td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => Editar(i)" aria-label="Editar @i.Nombre"><i class="bi bi-pencil"></i></button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => interesAEliminar = i" aria-label="Eliminar @i.Nombre"><i class="bi bi-trash"></i></button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private List<Interes> lista = new();
+    private Interes formulario = new();
+    private Interes? interesAEliminar;
+    private string? mensaje;
+    private bool mensajeEsError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync() => lista = await InteresService.ObtenerAsync();
+
+    private void Editar(Interes i)
+    {
+        formulario = new Interes { Id = i.Id, Nombre = i.Nombre };
+        mensaje = null;
+    }
+
+    private void Cancelar() => formulario = new Interes();
+
+    private async Task GuardarAsync()
+    {
+        var eraNuevo = formulario.Id == 0;
+        var resultado = await InteresService.GuardarAsync(formulario);
+
+        mensajeEsError = !resultado.Exito;
+        mensaje = resultado.Exito
+            ? (eraNuevo ? "Interés agregado." : "Interés actualizado.")
+            : resultado.Error;
+
+        if (resultado.Exito)
+        {
+            formulario = new Interes();
+            await CargarAsync();
+        }
+    }
+
+    private async Task ConfirmarEliminarAsync()
+    {
+        if (interesAEliminar is null) return;
+
+        var resultado = await InteresService.EliminarAsync(interesAEliminar.Id);
+        mensajeEsError = !resultado.Exito;
+        mensaje = resultado.Exito ? "Interés eliminado." : resultado.Error;
+        interesAEliminar = null;
+        await CargarAsync();
+    }
+}

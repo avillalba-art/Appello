@@ -1,0 +1,120 @@
+@page "/mi-cuenta"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Cliente")]
+@using System.Security.Claims
+@inject IClienteService ClienteService
+
+<PageTitle>Mi cuenta | Appello</PageTitle>
+
+<div class="container page page-narrow">
+    <h1 class="page-title">Mi cuenta</h1>
+
+    @if (cargando)
+    {
+        <p class="text-muted">Cargando tu cuenta…</p>
+    }
+    else if (cliente is null)
+    {
+        <div class="empty">
+            <p class="mb-0">No encontramos tu cuenta. Cierra sesión y vuelve a ingresar.</p>
+        </div>
+    }
+    else
+    {
+        <p class="mb-4">
+            Tipo de cliente:
+            <span class="badge tipo-@(cliente.TipoCliente?.Nombre.ToLower())">@cliente.TipoCliente?.Nombre</span>
+            <span class="text-muted small ms-2">Lo asigna la tienda.</span>
+        </p>
+
+        @if (!string.IsNullOrEmpty(mensaje))
+        {
+            <div class="alert @(mensajeEsError ? "alert-danger" : "alert-success")" role="alert">@mensaje</div>
+        }
+
+        <EditForm Model="cliente" OnValidSubmit="GuardarAsync">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label" for="nombre">Nombre completo</label>
+                <InputText id="nombre" class="form-control" @bind-Value="cliente.NombreCompleto" />
+                <ValidationMessage For="() => cliente.NombreCompleto" class="text-danger small" />
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label" for="telefono">Teléfono (10 dígitos)</label>
+                    <InputText id="telefono" class="form-control" inputmode="numeric" maxlength="10" @bind-Value="cliente.Telefono" />
+                    <ValidationMessage For="() => cliente.Telefono" class="text-danger small" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label" for="correo">Correo electrónico</label>
+                    <input id="correo" class="form-control" value="@cliente.CorreoElectronico" readonly />
+                </div>
+            </div>
+
+            <fieldset class="mb-4">
+                <legend class="form-label fs-6">¿Qué te interesa comprar?</legend>
+                @foreach (var i in intereses)
+                {
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="interes-@i.Id"
+                               checked="@seleccionados.Contains(i.Id)"
+                               @onchange="e => AlternarInteres(i.Id, (bool)e.Value!)" />
+                        <label class="form-check-label" for="interes-@i.Id">@i.Nombre</label>
+                    </div>
+                }
+            </fieldset>
+
+            <button class="btn btn-appello" type="submit" disabled="@guardando">Guardar cambios</button>
+        </EditForm>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? EstadoAutenticacion { get; set; }
+
+    private Cliente? cliente;
+    private List<Interes> intereses = new();
+    private HashSet<int> seleccionados = new();
+
+    private bool cargando = true;
+    private bool guardando;
+    private string? mensaje;
+    private bool mensajeEsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var estado = await EstadoAutenticacion!;
+        var idTexto = estado.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        intereses = await ClienteService.ObtenerInteresesAsync();
+
+        if (int.TryParse(idTexto, out var id))
+        {
+            cliente = await ClienteService.ObtenerPorIdAsync(id);
+            seleccionados = cliente?.ClienteIntereses.Select(ci => ci.InteresId).ToHashSet() ?? new();
+        }
+
+        cargando = false;
+    }
+
+    private void AlternarInteres(int interesId, bool marcado)
+    {
+        if (marcado) seleccionados.Add(interesId);
+        else seleccionados.Remove(interesId);
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (cliente is null) return;
+
+        guardando = true;
+        var resultado = await ClienteService.ActualizarPerfilAsync(
+            cliente.Id, cliente.NombreCompleto, cliente.Telefono, seleccionados);
+        guardando = false;
+
+        mensajeEsError = !resultado.Exito;
+        mensaje = resultado.Exito ? "Guardamos tus cambios." : resultado.Error;
+    }
+}

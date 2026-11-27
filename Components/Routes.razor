@@ -1,0 +1,31 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    @* Sin sesión: se manda a iniciar sesión y se regresa a esta página después *@
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <div class="container page text-center">
+                        <h1 class="h3">No tienes permiso para ver esta página</h1>
+                        <p class="text-muted">Esta sección es solo para otro tipo de cuenta.</p>
+                        <a class="btn btn-appello" href="/">Ir al inicio</a>
+                    </div>
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <div class="container py-5 text-center">
+                <h1 class="h3">No encontramos esta página</h1>
+                <p class="text-muted">Revisa la dirección o vuelve al inicio.</p>
+                <a class="btn btn-appello" href="/">Ir al inicio</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

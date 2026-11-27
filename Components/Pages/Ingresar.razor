@@ -1,0 +1,71 @@
+@page "/ingresar"
+@using System.ComponentModel.DataAnnotations
+@inject IAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Ingresar | Appello</PageTitle>
+
+<div class="container page page-narrow auth-card">
+    <h1 class="page-title">Ingresar</h1>
+    <p class="text-muted">Clientes y administración entran por aquí.</p>
+
+    <EditForm Model="Input" method="post" OnValidSubmit="IngresarAsync" FormName="ingresar">
+        <DataAnnotationsValidator />
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label" for="correo">Correo electrónico</label>
+            <InputText id="correo" type="email" class="form-control" autocomplete="username" @bind-Value="Input.Correo" />
+            <ValidationMessage For="() => Input.Correo" class="text-danger small" />
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label" for="contrasena">Contraseña</label>
+            <InputText id="contrasena" type="password" class="form-control" autocomplete="current-password" @bind-Value="Input.Contrasena" />
+            <ValidationMessage For="() => Input.Contrasena" class="text-danger small" />
+        </div>
+
+        <button class="btn btn-appello w-100" type="submit">Ingresar</button>
+    </EditForm>
+
+    <p class="mt-4 mb-0">¿Aún no tienes cuenta? <a href="registro">Regístrate</a></p>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
+
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+
+    private string? error;
+
+    private async Task IngresarAsync()
+    {
+        var cuenta = await Auth.ValidarAsync(Input.Correo, Input.Contrasena);
+        if (cuenta is null)
+        {
+            error = "El correo o la contraseña no son correctos.";
+            return;
+        }
+
+        await SesionHelper.IniciarAsync(HttpContext, cuenta);
+
+        var destino = SesionHelper.EsRutaLocal(ReturnUrl) ? ReturnUrl! : SesionHelper.DestinoInicial(cuenta);
+        Nav.NavigateTo(destino, forceLoad: true);
+    }
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Escribe tu correo electrónico.")]
+        [EmailAddress(ErrorMessage = "Escribe un correo válido.")]
+        public string Correo { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Escribe tu contraseña.")]
+        public string Contrasena { get; set; } = string.Empty;
+    }
+}

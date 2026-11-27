@@ -1,0 +1,107 @@
+@page "/"
+@using System.Globalization
+
+<PageTitle>Appello | Boutique de ropa en Colima</PageTitle>
+
+@* Hero: para usar una foto, guarda tu imagen como wwwroot/img/hero.jpg *@
+<section class="hero">
+    <div class="container">
+        <h1 class="hero-title">Looks de temporada para cada día</h1>
+        <p class="hero-text">Ropa, calzado y accesorios seleccionados en nuestra boutique de La Garita, Colima.</p>
+        <a class="btn btn-light btn-lg" href="#catalogo">Ver novedades</a>
+    </div>
+</section>
+
+@* Arma tu look: categorías = intereses de compra del sistema *@
+<section id="looks" class="section">
+    <div class="container">
+        <h2 class="section-title">Arma tu look</h2>
+        <div class="row g-3">
+            @foreach (var categoria in categorias)
+            {
+                <div class="col-6 col-lg-3">
+                    <a class="look-tile" href="#catalogo">
+                        <span class="look-name">@categoria</span>
+                        <span class="look-link">Ver todo</span>
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@* Catálogo de muestra: los productos son datos de ejemplo (editar en @code) *@
+<section id="catalogo" class="section section-mist">
+    <div class="container">
+        <h2 class="section-title">Vestidos</h2>
+        <div class="row g-4">
+            @foreach (var p in productos)
+            {
+                <div class="col-6 col-md-4 col-lg-3">
+                    <article class="product">
+                        <div class="product-img">
+                            @if (!string.IsNullOrEmpty(p.Imagen))
+                            {
+                                <img src="@p.Imagen" alt="@p.Nombre" loading="lazy" />
+                            }
+                            else
+                            {
+                                <span class="product-initial">@p.Nombre[0]</span>
+                            }
+                            @if (p.Agotado)
+                            {
+                                <span class="sold-out">Agotado</span>
+                            }
+                        </div>
+                        <h3 class="product-name">@p.Nombre</h3>
+                        <p class="product-price">@p.Precio.ToString("C2", mx)</p>
+                    </article>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<section id="rebajas" class="section">
+    <div class="container">
+        <div class="promo">
+            <h2 class="promo-title">Rebajas de temporada</h2>
+            <p class="mb-0">Pregunta en tienda o por WhatsApp por las prendas con descuento.</p>
+        </div>
+    </div>
+</section>
+
+@* Registro: manda el correo a la página de registro de clientes (GET, sin JavaScript) *@
+<section class="section section-mist">
+    <div class="container newsletter">
+        <h2 class="section-title">Regístrate y sé parte</h2>
+        <p>Crea tu cuenta para recibir ofertas especiales, regalos y promociones, y elegir tus intereses de compra.</p>
+        <form method="get" action="/registro" class="newsletter-form">
+            <label class="visually-hidden" for="correo-registro">Correo electrónico</label>
+            <input id="correo-registro" class="form-control" type="email" name="correo" placeholder="Correo electrónico" required />
+            <button class="btn btn-appello" type="submit">Registrarme</button>
+        </form>
+    </div>
+</section>
+
+@code {
+    private readonly CultureInfo mx = new("es-MX");
+
+    private readonly string[] categorias =
+        { "Ropa de dama", "Ropa de caballero", "Calzado", "Accesorios" };
+
+    private record Producto(string Nombre, decimal Precio, bool Agotado = false, string? Imagen = null);
+
+    // Datos de ejemplo. Para usar fotos reales: Imagen: "img/vestido-aurora.jpg" (carpeta wwwroot/img)
+    private readonly List<Producto> productos = new()
+    {
+        new("Vestido Aurora", 1190m),
+        new("Vestido Marina", 990m, Agotado: true),
+        new("Vestido Lucía", 1090m),
+        new("Vestido Regina", 1250m),
+        new("Vestido Ximena", 829m),
+        new("Vestido Sofía", 1290m),
+        new("Vestido Daniela", 969m),
+        new("Vestido Valeria", 1090m),
+    };
+}

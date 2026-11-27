@@ -1,0 +1,162 @@
+@page "/clientes"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Administrador")]
+@inject IClienteService ClienteService
+
+<PageTitle>Clientes | Appello</PageTitle>
+
+<div class="container page">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h1 class="page-title mb-0">Clientes</h1>
+        <a class="btn btn-appello" href="/clientes/nuevo"><i class="bi bi-plus-lg me-1"></i>Registrar cliente</a>
+    </div>
+
+    @* Filtros: nombre, tipo de cliente e interés (se combinan) *@
+    <div class="row g-2 mb-3">
+        <div class="col-md-5">
+            <label class="visually-hidden" for="f-busqueda">Buscar por nombre</label>
+            <input id="f-busqueda" class="form-control" placeholder="Buscar por nombre"
+                   @bind="busqueda" @bind:event="oninput" @bind:after="CargarAsync" />
+        </div>
+        <div class="col-md-3">
+            <label class="visually-hidden" for="f-tipo">Tipo de cliente</label>
+            <select id="f-tipo" class="form-select" @bind="tipoId" @bind:after="CargarAsync">
+                <option value="">Todos los tipos</option>
+                @foreach (var t in tipos)
+                {
+                    <option value="@t.Id">@t.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="visually-hidden" for="f-interes">Interés de compra</label>
+            <select id="f-interes" class="form-select" @bind="interesId" @bind:after="CargarAsync">
+                <option value="">Todos los intereses</option>
+                @foreach (var i in intereses)
+                {
+                    <option value="@i.Id">@i.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-1 d-grid">
+            <button class="btn btn-outline-secondary" type="button" @onclick="LimpiarAsync" title="Quitar filtros" aria-label="Quitar filtros">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(mensaje))
+    {
+        <div class="alert @(mensajeEsError ? "alert-danger" : "alert-success")" role="alert">@mensaje</div>
+    }
+
+    @if (clienteAEliminar is not null)
+    {
+        <div class="confirm-box" role="alertdialog" aria-labelledby="confirm-titulo">
+            <p id="confirm-titulo" class="mb-2">¿Eliminar a <strong>@clienteAEliminar.NombreCompleto</strong>? Esta acción no se puede deshacer.</p>
+            <button class="btn btn-danger btn-sm me-2" @onclick="ConfirmarEliminarAsync">Eliminar cliente</button>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="() => clienteAEliminar = null">Cancelar</button>
+        </div>
+    }
+
+    @if (cargando)
+    {
+        <p class="text-muted">Cargando clientes…</p>
+    }
+    else if (clientes.Count == 0)
+    {
+        <div class="empty">
+            <p class="mb-2">No hay clientes que coincidan con estos filtros.</p>
+            <a href="/clientes/nuevo">Registrar un cliente nuevo</a>
+        </div>
+    }
+    else
+    {
+        <p class="text-muted small">@clientes.Count cliente(s)</p>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Teléfono</th>
+                        <th>Correo</th>
+                        <th>Tipo</th>
+                        <th>Intereses</th>
+                        <th>Registro</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in clientes)
+                    {
+                        <tr>
+                            <td class="fw-medium">@c.NombreCompleto</td>
+                            <td>@c.Telefono</td>
+                            <td>@c.CorreoElectronico</td>
+                            <td><span class="badge tipo-@(c.TipoCliente?.Nombre.ToLower())">@c.TipoCliente?.Nombre</span></td>
+                            <td>
+                                @foreach (var ci in c.ClienteIntereses)
+                                {
+                                    <span class="badge interes">@ci.Interes?.Nombre</span>
+                                }
+                            </td>
+                            <td>@c.FechaRegistro.ToString("dd/MM/yyyy")</td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-sm btn-outline-secondary" href="/clientes/editar/@c.Id" title="Editar" aria-label="Editar @c.NombreCompleto"><i class="bi bi-pencil"></i></a>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => clienteAEliminar = c" title="Eliminar" aria-label="Eliminar @c.NombreCompleto"><i class="bi bi-trash"></i></button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Cliente> clientes = new();
+    private List<TipoCliente> tipos = new();
+    private List<Interes> intereses = new();
+
+    private string? busqueda;
+    private int? tipoId;
+    private int? interesId;
+
+    private bool cargando = true;
+    private Cliente? clienteAEliminar;
+    private string? mensaje;
+    private bool mensajeEsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tipos = await ClienteService.ObtenerTiposAsync();
+        intereses = await ClienteService.ObtenerInteresesAsync();
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        cargando = true;
+        clientes = await ClienteService.ObtenerAsync(busqueda, tipoId, interesId);
+        cargando = false;
+    }
+
+    private async Task LimpiarAsync()
+    {
+        busqueda = null;
+        tipoId = null;
+        interesId = null;
+        await CargarAsync();
+    }
+
+    private async Task ConfirmarEliminarAsync()
+    {
+        if (clienteAEliminar is null) return;
+
+        var resultado = await ClienteService.EliminarAsync(clienteAEliminar.Id);
+        mensajeEsError = !resultado.Exito;
+        mensaje = resultado.Exito ? $"Se eliminó a {clienteAEliminar.NombreCompleto}." : resultado.Error;
+        clienteAEliminar = null;
+        await CargarAsync();
+    }
+}

@@ -1,0 +1,102 @@
+@page "/admin"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Administrador")]
+@inject IClienteService ClienteService
+
+<PageTitle>Panel de administración | Appello</PageTitle>
+
+<div class="container page">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h1 class="page-title mb-0">Panel de administración</h1>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-appello" href="/clientes">Ver clientes</a>
+            <a class="btn btn-outline-secondary" href="/clientes/nuevo">Registrar cliente</a>
+            <a class="btn btn-outline-secondary" href="/intereses">Intereses de compra</a>
+        </div>
+    </div>
+
+    @if (resumen is null)
+    {
+        <p class="text-muted">Cargando resumen…</p>
+    }
+    else
+    {
+        <div class="row g-3 mb-5">
+            <div class="col-6 col-lg">
+                <div class="stat">
+                    <div class="stat-num">@resumen.Total</div>
+                    <div>Clientes registrados</div>
+                </div>
+            </div>
+            @foreach (var t in resumen.PorTipo)
+            {
+                <div class="col-6 col-lg">
+                    <div class="stat">
+                        <div class="stat-num">@t.Cantidad</div>
+                        <div>@t.Nombre</div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="row g-5">
+            <div class="col-lg-5">
+                <h2 class="h5 mb-3">Clientes por interés</h2>
+                @foreach (var i in resumen.PorInteres)
+                {
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span>@i.Nombre</span>
+                            <span class="fw-medium">@i.Cantidad</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" style="width:@(Porcentaje(i.Cantidad))%"></div></div>
+                    </div>
+                }
+                <p class="text-muted small mb-0">Un cliente puede tener varios intereses, por eso la suma puede ser mayor al total.</p>
+            </div>
+
+            <div class="col-lg-7">
+                <h2 class="h5 mb-3">Últimos registros</h2>
+                @if (resumen.Recientes.Count == 0)
+                {
+                    <div class="empty">
+                        <p class="mb-2">Todavía no hay clientes registrados.</p>
+                        <a href="/clientes/nuevo">Registrar el primero</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle">
+                            <thead><tr><th>Nombre</th><th>Tipo</th><th>Registro</th><th class="text-end">Acción</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in resumen.Recientes)
+                                {
+                                    <tr>
+                                        <td>@c.NombreCompleto</td>
+                                        <td><span class="badge tipo-@(c.TipoCliente?.Nombre.ToLower())">@c.TipoCliente?.Nombre</span></td>
+                                        <td>@c.FechaRegistro.ToString("dd/MM/yyyy")</td>
+                                        <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="/clientes/editar/@c.Id" aria-label="Editar @c.NombreCompleto"><i class="bi bi-pencil"></i></a></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private ResumenClientes? resumen;
+
+    protected override async Task OnInitializedAsync() => resumen = await ClienteService.ObtenerResumenAsync();
+
+    // Largo de la barra respecto al interés con más clientes
+    private int Porcentaje(int cantidad)
+    {
+        var maximo = resumen!.PorInteres.Max(i => i.Cantidad);
+        return maximo == 0 ? 0 : (int)Math.Round(cantidad * 100.0 / maximo);
+    }
+}
